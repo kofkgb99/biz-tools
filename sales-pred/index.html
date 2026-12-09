@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>커피믹스 판매량 예측</title>
-<meta name="description" content="커피믹스 T수·번들별 가격탄력 모델 3종(1~5월, 6~11월, 1~11월)으로 판매량 또는 소비자가를 입력하면 예측 가격·판매량·매출·공헌이익을 계산하는 도구. 판매량을 넣으면 필요한 가격을, 가격을 넣으면 판매량을 역산하고 모델별 공헌이익 곡선을 그려 보여준다. 가격 시뮬레이터, ASP 계산기.">
+<meta name="description" content="일별 판매 원자료(모델 파일)를 불러와, 직접 고른 월 범위로 가격탄력 모델을 적합하고 판매량 또는 소비자가를 넣으면 모델별 가격·판매량·매출·공헌이익을 계산하는 도구. 데이터는 브라우저에서만 처리.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap">
 <style>
-/* VOICE: 사내 가격 검토용 계산기, 신문 그래픽 데스크처럼 담백하고 정확하게
+/* VOICE: 사내 가격 검토용 계산기, 담백하고 정확하게
    IDEA: 손익 시뮬레이션 시트 — 입력 칸 옆에 결과가 바로 찍히는 계산표
-   PICTURE: 선택한 T의 소비자가별 공헌이익 곡선 3개(모델별) + 입력 결과 점
-   COLOUR/TYPE: 흰 바탕, 잉크 #14110f, 울트라마린 #1d2bd8 주색, Spectral 제목 + Inter 본문
-   LAYOUT: 제목·컨트롤 → 곡선 → 입력/결과 표 (좁은 화면은 세로로) */
+   PICTURE: 선택한 T의 소비자가별 매출/공헌이익 곡선 3개(모델별) + 입력 결과 점
+   COLOUR/TYPE: 흰 바탕, 잉크 #14110f, 울트라마린 #1d2bd8, Spectral 제목 + Inter 본문
+   LAYOUT: 제목·모델 기간·컨트롤 → 곡선 + 요약 → 입력/결과 표 */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#ecebf2);--mut:light-dark(#5d6070,#9a9db0);
 --line:light-dark(#e3e4ea,#262838);--soft:light-dark(#f5f6fa,#151726);--acc:light-dark(#1d2bd8,#8b93ff);
 --m0:light-dark(#1d2bd8,#8b93ff);--m1:light-dark(#c25a12,#f0a060);--m2:light-dark(#14110f,#ecebf2);--warn:light-dark(#9a6a00,#e8c25a);--best:light-dark(#fde9d4,#3a2a1a)}
@@ -17,13 +17,17 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,"Malgun Gothic",system-ui,sans-serif;overflow-x:clip}
 .band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
 h1{font:600 clamp(28px,4vw,40px)/1.08 Spectral,"Malgun Gothic",serif;margin:0 0 6px;text-wrap:balance}
-.sub{color:var(--mut);margin:0 0 18px;max-width:70ch}
-.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:16px}
+.sub{color:var(--mut);margin:0 0 18px;max-width:72ch}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:14px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{font:inherit;border:0;background:none;color:var(--ink);padding:0 14px;min-height:40px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--acc);color:#fff}
-.seg button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .lab{font-size:13px;color:var(--mut);margin-right:6px}
+.per{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.pm{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.pm b{font-weight:600}.pm i{display:inline-block;width:14px;height:3px;border-radius:2px}
+.pm small{color:var(--mut);font-size:12px}
 .top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:stretch}
 .fig{position:relative;min-height:320px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
@@ -32,18 +36,17 @@ h1{font:600 clamp(28px,4vw,40px)/1.08 Spectral,"Malgun Gothic",serif;margin:0 0 
 .kv{display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:6px 12px;font-size:14px;align-items:baseline}
 .kv .h{font-size:12px;color:var(--mut)}.kv .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .leg{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:8px}
-.leg i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
 .scroll{overflow-x:auto;margin-top:22px;border:1px solid var(--line);border-radius:10px}
 table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
 th,td{padding:7px 9px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
-th{font-weight:600;font-size:12px;color:var(--mut);background:var(--soft);position:sticky;top:0}
+th{font-weight:600;font-size:12px;color:var(--mut);background:var(--soft)}
 th.g{text-align:center;border-left:1px solid var(--line)}td.g{border-left:1px solid var(--line)}
 td:first-child,th:first-child{text-align:left}
 tr.sel td{background:color-mix(in srgb,var(--acc) 9%,transparent)}
 tr.sum td{font-weight:600;background:var(--soft)}
 tbody tr{cursor:pointer}
 input.v{font:inherit;font-size:16px;width:120px;text-align:right;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
-select{font:inherit;font-size:15px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:40px}
+select{font:inherit;font-size:15px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:36px}
 .x{color:var(--warn);font-size:11px;margin-left:3px}.na{color:var(--mut)}
 td.best{background:var(--best)}
 .foot{font-size:13px;color:var(--mut);margin-top:16px}.foot li{margin:3px 0}
@@ -53,7 +56,7 @@ button.lnk{font:inherit;font-size:13px;border:1px solid var(--line);background:n
 </style></head><body>
 <div class="band">
 <h1>커피믹스 판매량 예측</h1>
-<p class="sub">판매량을 넣으면 모델별로 필요한 소비자가와 매출·공헌이익을, 가격을 넣으면 예측 판매량을 계산해요. 행을 누르면 위 곡선이 그 T로 바뀌어요. (백만원/月)</p>
+<p class="sub">모델 기간(월)을 직접 고르면 그 기간 일별 실적으로 가격탄력 모델을 다시 만들어요. 판매량을 넣으면 필요한 소비자가를, 가격을 넣으면 예측 판매량을 계산해요. 행을 누르면 그래프가 그 T로 바뀌어요. (백만원/月)</p>
 <div class="card" id="loader" hidden>
  <h2>모델 파일 불러오기</h2>
  <p class="foot" style="margin:0 0 10px">이 페이지에는 데이터가 없어요. 받은 모델 파일(.json)을 선택하거나 내용을 붙여넣으세요. 이 브라우저에만 저장되고 서버로 보내지 않아요.</p>
@@ -61,131 +64,166 @@ button.lnk{font:inherit;font-size:13px;border:1px solid var(--line);background:n
  <button class="lnk" id="mload" style="margin-top:8px">불러오기</button> <span id="merr" class="x"></span>
 </div>
 <div id="app" hidden>
+<div class="per" id="per"></div>
 <div class="ctl">
- <span><span class="lab">기준</span><span class="seg" id="tab"><button data-v="합산" aria-pressed="true">T 합산</button><button data-v="번들" aria-pressed="false">번들별</button></span></span>
- <span><span class="lab">입력</span><span class="seg" id="mode"><button data-v="q" aria-pressed="true">판매량</button><button data-v="p" aria-pressed="false">소비자가</button></span></span>
+ <span><span class="lab">기준</span><span class="seg" id="tab"><button data-v="합산">T 합산</button><button data-v="번들">번들별</button></span></span>
+ <span><span class="lab">입력</span><span class="seg" id="mode"><button data-v="q">판매량</button><button data-v="p">소비자가</button></span></span>
  <span><span class="lab">판매량 단위</span><select id="unit"><option value="d">일판매량 (개)</option><option value="m">월판매량 (개, ×30.4일)</option></select></span>
  <button class="lnk" id="reset">입력 초기화</button>
 </div>
 <div class="top">
- <div><div class="fig"><svg id="chart" role="img" aria-label="소비자가별 공헌이익 곡선"></svg></div>
- <div class="leg"><span><i style="background:var(--m0)"></i>① 1~5월 모델</span><span><i style="background:var(--m1)"></i>② 6~11월 모델</span><span><i style="background:var(--m2)"></i>③ 1~11월 모델</span><span>● 입력 결과 · ◆ 공헌이익 최고점 · 음영 = 실측 가격 범위</span></div></div>
+ <div>
+  <div class="ctl" style="margin-bottom:8px"><span><span class="lab">그래프</span><span class="seg" id="met"><button data-v="S">매출</button><button data-v="C">공헌이익</button><button data-v="Q">판매량</button></span></span></div>
+  <div class="fig"><svg id="chart" role="img" aria-label="소비자가별 곡선"></svg></div>
+  <div class="leg"><span>● 입력 결과 · ◆ 공헌이익 최고점 · 음영 = 실측 가격 범위 · 점선 = 타겟가</span></div></div>
  <div class="card" id="card"></div>
 </div>
 <div class="scroll"><table id="tbl"></table></div>
 <button class="lnk" id="mclear" style="margin-top:14px">모델 파일 지우기 / 다시 불러오기</button>
 <ul class="foot">
- <li>모델: 일별 log(판매량) = a + b × 소비자가 + 월 고정효과, 기간별 적합 (대량판매일 = 월 중앙값 2.5배 초과일 제외). 예측 수준 = 기준 기간 평균.</li>
+ <li>모델: 일별 log(판매량) = a + b × 소비자가 + 월 고정효과, 고른 월 범위로 적합 (대량판매일 = 월 중앙값 2.5배 초과일 제외). 예측 수준 = 그 기간 평균. 2개월 이상, 20일 이상이어야 모델이 만들어져요.</li>
  <li>매출 = 판매량 × 공장도가, 공헌이익 = 판매량 × 개당 공헌이익 (모델 파일의 단가식).</li>
- <li>100~210T·100~300T 합산은 기간 T 구성비와 T 간 가격차가 유지된다고 가정. 합계 행 = 100T·160T·210T·300T 개별 예측의 합.</li>
+ <li>100~210T·100~300T 합산은 그 기간 T 구성비와 T 간 가격차가 유지된다고 가정. 합계 행 = 100T·160T·210T·300T 개별 예측의 합.</li>
  <li><span class="x">외삽</span> = 실측 가격 범위 밖 (±2원 넘음). 모델이 없거나 탄력이 0 이상인 칸은 계산하지 않음.</li>
 </ul>
 </div>
 </div>
 <script>
 function start(DATA){
-const PR=DATA.PR,D=DATA.D,[M0,MS,MB]=DATA.m39;
-const MN=['①','②','③'],MC=['var(--m0)','var(--m1)','var(--m2)'];
+const PR=DATA.PR,D=DATA.D,[M0,MS,MB]=DATA.m39,TGT=DATA.TGT,LIM=DATA.OUT||2.5;
+const MC=['var(--m0)','var(--m1)','var(--m2)'],MN=['①','②','③'];
+const MMAX=Math.max(...Object.values(DATA.raw).flat().map(r=>r[1]));
 const ucm=(t,P)=>t==='300T'?PR[t].fp*(M0+MS*(P-MB))/100:P*(PR[t].m+PR[t].step*(P-PR[t].base))/100;
-const fpM=m=>Object.entries(m.W).reduce((s,[t,[w]])=>s+w*PR[t].fp,0);
-const cmM=(m,P)=>Object.entries(m.W).reduce((s,[t,[w,o]])=>s+w*ucm(t,P+o),0);
-const ok=m=>m&&m.b<-0.001;
-const qAt=(m,P)=>Math.exp(m.a+m.b*P), pAt=(m,q)=>(Math.log(q)-m.a)/m.b;
 const f0=x=>Math.round(x).toLocaleString('ko-KR'),f1=x=>x.toFixed(1);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let st={tab:'합산',mode:'q',unit:'d',sel:{},inp:{}};
-try{Object.assign(st,JSON.parse(localStorage.getItem('cmix-pred')||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem('cmix-pred',JSON.stringify(st))}catch(e){}};
-const units=()=>DATA.units.filter(u=>u.sheet===st.tab);
-const key=u=>u.sheet+'|'+u.lab;
-const defP=u=>u.tgt&&u.tgt<=u.hi+2?u.tgt:Math.round((u.lo+u.hi)/2);
+// 단위(T, 합산, 번들)별 일별 행: {m,p,q,by:{t:[q,p]}}
+function daily(Ts,g){const map=new Map();
+ for(const t of Ts){const k=(t==='300T'&&!g)?DATA.N300:1;
+  for(const [gg,m,d,p,q] of DATA.raw[t]){if(g&&gg!==g)continue;const id=m*100+d;
+   if(!map.has(id))map.set(id,{m,by:{}});const o=map.get(id).by;o[t]=o[t]||[0,0];o[t][0]+=q*k;o[t][1]+=q*k*p}}
+ const rows=[...map.values()].map(r=>{let Q=0,PQ=0;const by={};for(const [t,[q,pq]] of Object.entries(r.by)){Q+=q;PQ+=pq;by[t]=[q,pq/q]}return{m:r.m,p:PQ/Q,q:Q,by}});
+ const med={};for(const r of rows)(med[r.m]=med[r.m]||[]).push(r.q);
+ for(const m in med){const a=med[m].sort((x,y)=>x-y),n=a.length;med[m]=n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2}
+ return rows.filter(r=>r.q<=LIM*med[r.m])}
+const UNITS=[];
+const add=(sheet,lab,Ts,g)=>{const rows=daily(Ts,g);if(rows.length)UNITS.push({sheet,lab,Ts,g,rows,tgt:TGT[lab]??null,lo:Math.min(...rows.map(r=>r.p)),hi:Math.max(...rows.map(r=>r.p))})};
+['100T','160T','210T'].forEach(t=>add('합산',t,[t]));add('합산','100~210T',['100T','160T','210T']);add('합산','300T',['300T']);add('합산','100~300T',['100T','160T','210T','300T']);
+for(const [t,gs] of Object.entries(DATA.G))for(const g of gs)add('번들',`${t} ${g}입`,[t],g);
+// 월 고정효과 회귀 (월 내 편차로 b, a = 월효과 평균 + 수준 보정), T 구성비
+function fit(u,m0,m1){const R=u.rows.filter(r=>r.m>=m0&&r.m<=m1);const ms=[...new Set(R.map(r=>r.m))];
+ if(ms.length<2||R.length<20)return null;
+ const g={};for(const r of R){const o=g[r.m]=g[r.m]||{n:0,p:0,y:0};o.n++;o.p+=r.p;o.y+=Math.log(r.q)}
+ for(const m in g){g[m].p/=g[m].n;g[m].y/=g[m].n}
+ let sxy=0,sxx=0;for(const r of R){const o=g[r.m],dx=r.p-o.p;sxy+=dx*(Math.log(r.q)-o.y);sxx+=dx*dx}
+ if(!sxx)return null;const b=sxy/sxx;let a=ms.reduce((s,m)=>s+g[m].y-b*g[m].p,0)/ms.length;
+ const mq=R.reduce((s,r)=>s+r.q,0)/R.length,me=R.reduce((s,r)=>s+Math.exp(a+b*r.p),0)/R.length;a+=Math.log(mq/me);
+ const Q=R.reduce((s,r)=>s+r.q,0),P=R.reduce((s,r)=>s+r.p*r.q,0)/Q,qt={},pt={};
+ for(const r of R)for(const [t,[q,p]] of Object.entries(r.by)){qt[t]=(qt[t]||0)+q;pt[t]=(pt[t]||0)+q*p}
+ const W=Object.keys(qt).map(t=>[t,qt[t]/Q,pt[t]/qt[t]-P]);
+ return{a,b,n:R.length,fp:W.reduce((s,[t,w])=>s+w*PR[t].fp,0),W}}
+const cmM=(m,P)=>m.W.reduce((s,[t,w,o])=>s+w*ucm(t,P+o),0);
+const ok=m=>m&&m.b<-0.001,qAt=(m,P)=>Math.exp(m.a+m.b*P),pAt=(m,q)=>(Math.log(q)-m.a)/m.b;
+let st={tab:'합산',mode:'q',unit:'d',met:'S',sel:{},inp:{},per:[[1,5],[6,MMAX],[1,MMAX]]};
+try{const s=JSON.parse(localStorage.getItem('cmix-pred2')||'{}');Object.assign(st,s)}catch(e){}
+const save=()=>{try{localStorage.setItem('cmix-pred2',JSON.stringify(st))}catch(e){}};
+function refit(){for(const u of UNITS)u.models=st.per.map(([a,b])=>fit(u,Math.min(a,b),Math.max(a,b)))}
+const pname=i=>{const [a,b]=st.per[i];return `${Math.min(a,b)}~${Math.max(a,b)}월`};
+const units=()=>UNITS.filter(u=>u.sheet===st.tab),key=u=>u.sheet+'|'+u.lab,cur=()=>UNITS.find(u=>key(u)===st.sel[st.tab]);
 const mult=()=>st.unit==='m'?D:1;
-function defQ(u){const m=u.models[2]||u.models[1];return Math.round(qAt(m,defP(u))*mult()/100)*100}
-function val(u){const k=key(u)+'|'+st.mode,v=st.inp[k];if(v!=null&&v!=='')return +v;return st.mode==='p'?defP(u):defQ(u)}
-// 한 단위 × 모델 계산: {P,q(일),S,C,x(외삽)}
-function calc(u,i,v){const m=u.models[i];if(!ok(m))return null;
- let P,q;if(st.mode==='p'){P=v;q=qAt(m,P)}else{q=v/mult();if(!(q>0))return null;P=pAt(m,q)}
- const S=q*D*fpM(m)/1e6,C=q*D*cmM(m,P)/1e6;return{P,q,S,C,x:P<u.lo-2||P>u.hi+2}}
+const defP=u=>u.tgt&&u.tgt<=u.hi+2?u.tgt:Math.round((u.lo+u.hi)/2);
+function defQ(u){const m=[...u.models].reverse().find(ok);return m?Math.round(qAt(m,defP(u))*mult()/100)*100:0}
+function val(u){const v=st.inp[key(u)+'|'+st.mode];if(v!=null&&v!=='')return +v;return st.mode==='p'?defP(u):defQ(u)}
+function calc(u,i,v){const m=u.models[i];if(!ok(m))return null;let P,q;
+ if(st.mode==='p'){P=v;q=qAt(m,P)}else{q=v/mult();if(!(q>0))return null;P=pAt(m,q)}
+ const S=q*D*m.fp/1e6,C=q*D*cmM(m,P)/1e6;return{P,q,S,C,x:P<u.lo-2||P>u.hi+2}}
 function bestP(u,i){const m=u.models[i];if(!ok(m))return null;let b=null;
- for(let P=105;P<=170;P+=0.5){const C=qAt(m,P)*D*cmM(m,P)/1e6;if(!b||C>b.C)b={P,C}}return b}
-function table(){
- const us=units();if(!us.find(u=>key(u)===st.sel[st.tab]))st.sel[st.tab]=key(us[0]);
+ for(let P=100;P<=175;P+=0.5){const C=qAt(m,P)*D*cmM(m,P)/1e6;if(!b||C>b.C)b={P,C}}return b}
+function per(){let h='';const opt=s=>Array.from({length:MMAX},(_,k)=>`<option value="${k+1}"${k+1===s?' selected':''}>${k+1}월</option>`).join('');
+ st.per.forEach(([a,b],i)=>{h+=`<span class="pm"><i style="background:${MC[i]}"></i><b>${MN[i]} 모델</b>
+  <select data-i="${i}" data-j="0" aria-label="${MN[i]} 시작월">${opt(a)}</select>~<select data-i="${i}" data-j="1" aria-label="${MN[i]} 종료월">${opt(b)}</select>
+  <small id="pn${i}"></small></span>`});
+ document.getElementById('per').innerHTML=h;pinfo()}
+function pinfo(){const u=cur();st.per.forEach((_,i)=>{const m=u&&u.models[i],e=document.getElementById('pn'+i);if(e)e.textContent=!m?'모델 없음':`${u.lab} 탄력 ${(m.b*100).toFixed(1)}%/원 · ${m.n}일`})}
+function table(){const us=units();if(!us.find(u=>key(u)===st.sel[st.tab]))st.sel[st.tab]=key(us[0]);
  const out=st.mode==='q'?'소비자가':'일판매량';
  let h=`<thead><tr><th rowspan="2">구분</th><th rowspan="2">입력 ${st.mode==='q'?(st.unit==='m'?'월판매량':'일판매량'):'소비자가'}</th>`+
-  MN.map((n,i)=>`<th class="g" colspan="4">${n} ${['1~5월','6~11월','1~11월'][i]} 모델</th>`).join('')+
+  MN.map((n,i)=>`<th class="g" colspan="4" style="color:${MC[i]}">${n} ${pname(i)} 모델</th>`).join('')+
   `</tr><tr>`+MN.map(()=>`<th class="g">${out}</th><th>매출</th><th>공헌이익</th><th>이익율</th>`).join('')+`</tr></thead><tbody>`;
- const tot=[{S:0,C:0,q:0,n:0},{S:0,C:0,q:0,n:0},{S:0,C:0,q:0,n:0}];
- for(const u of us){const v=val(u),sel=key(u)===st.sel[st.tab];
-  h+=`<tr data-k="${esc(key(u))}" class="${sel?'sel':''}"><td>${esc(u.lab)}${u.tgt?` <span class="na">타겟 ${u.tgt}</span>`:''}</td>
-   <td><input class="v" inputmode="decimal" data-k="${esc(key(u))}" value="${esc(v)}" aria-label="${esc(u.lab)} 입력"></td>`;
+ const tot=[0,1,2].map(()=>({S:0,C:0,q:0,n:0}));
+ for(const u of us){const v=val(u),k=key(u),raw=st.inp[k+'|'+st.mode];
+  h+=`<tr data-k="${esc(k)}" class="${k===st.sel[st.tab]?'sel':''}"><td>${esc(u.lab)}${u.tgt?` <span class="na">타겟 ${u.tgt}</span>`:''}</td>
+   <td><input class="v" inputmode="decimal" data-k="${esc(k)}" value="${esc(raw??v)}" aria-label="${esc(u.lab)} 입력"></td>`;
   u.models.forEach((m,i)=>{const r=calc(u,i,v);
    if(!r){h+=`<td class="g na">-</td><td class="na">-</td><td class="na">-</td><td class="na">-</td>`;return}
    const b=bestP(u,i),isB=b&&Math.abs(b.P-r.P)<=1;
-   if(st.tab==='합산'&&typeof u.T==='string'){tot[i].S+=r.S;tot[i].C+=r.C;tot[i].q+=r.q;tot[i].n++}
+   if(st.tab==='합산'&&u.Ts.length===1){tot[i].S+=r.S;tot[i].C+=r.C;tot[i].q+=r.q;tot[i].n++}
    h+=`<td class="g${isB?' best':''}">${st.mode==='q'?f1(r.P)+'원':f0(r.q*mult())}${r.x?'<span class="x">외삽</span>':''}</td><td>${f1(r.S)}</td><td>${f1(r.C)}</td><td>${(r.C/r.S*100).toFixed(1)}%</td>`});
   h+=`</tr>`}
- if(st.tab==='합산'){h+=`<tr class="sum"><td>합계 (100+160+210+300T)</td><td></td>`+tot.map((t,i)=>t.n<4?`<td class="g na" colspan="4">${i===0?'300T 모델 없음':'-'}</td>`:
-  `<td class="g">${st.mode==='q'?'':f0(t.q*mult())}</td><td>${f1(t.S)}</td><td>${f1(t.C)}</td><td>${(t.C/t.S*100).toFixed(1)}%</td>`).join('')+`</tr>`}
- document.getElementById('tbl').innerHTML=h+'</tbody>';
-}
-function card(){const u=DATA.units.find(x=>key(x)===st.sel[st.tab]),v=val(u);
- let h=`<h2>${esc(u.lab)}</h2><div class="kv"><span class="h"></span>`+MN.map((n,i)=>`<span class="h n" style="color:${MC[i]}">${n} 모델</span>`).join('');
- const rows=[['탄력 (%/원)',(m,r,i)=>ok(m)?(m.b*100).toFixed(1):'-'],[st.mode==='q'?'필요 소비자가':'예측 일판매량',(m,r)=>r?(st.mode==='q'?f1(r.P)+'원':f0(r.q)):'-'],
-  ['공헌이익',(m,r)=>r?f1(r.C):'-'],['이익 최고 가격',(m,r,i)=>{const b=bestP(u,i);return b?f1(b.P)+'원':'-'}],['최고점 공헌이익',(m,r,i)=>{const b=bestP(u,i);return b?f1(b.C):'-'}]];
+ if(st.tab==='합산')h+=`<tr class="sum"><td>합계 (100+160+210+300T)</td><td></td>`+tot.map(t=>t.n<4?`<td class="g na" colspan="4">일부 T 모델 없음</td>`:
+  `<td class="g">${st.mode==='q'?'':f0(t.q*mult())}</td><td>${f1(t.S)}</td><td>${f1(t.C)}</td><td>${(t.C/t.S*100).toFixed(1)}%</td>`).join('')+`</tr>`;
+ document.getElementById('tbl').innerHTML=h+'</tbody>'}
+function card(){const u=cur(),v=val(u);
+ let h=`<h2>${esc(u.lab)}</h2><div class="kv"><span class="h"></span>`+MN.map((n,i)=>`<span class="h n" style="color:${MC[i]}">${n} ${pname(i)}</span>`).join('');
+ const rows=[['탄력 (%/원)',(m)=>m?(m.b*100).toFixed(1):'-'],[st.mode==='q'?'필요 소비자가':'예측 일판매량',(m,r)=>r?(st.mode==='q'?f1(r.P)+'원':f0(r.q)):'-'],
+  ['매출',(m,r)=>r?f1(r.S):'-'],['공헌이익',(m,r)=>r?f1(r.C):'-'],['이익 최고 가격',(m,r,i)=>{const b=bestP(u,i);return b?f1(b.P)+'원':'-'}],['최고점 공헌이익',(m,r,i)=>{const b=bestP(u,i);return b?f1(b.C):'-'}],['적합 일수',(m)=>m?m.n+'일':'-']];
  for(const [l,fn] of rows)h+=`<span>${l}</span>`+u.models.map((m,i)=>`<span class="n">${fn(m,calc(u,i,v),i)}</span>`).join('');
- h+=`</div><p class="foot" style="margin:12px 0 0">실측 가격 범위 ${u.lo}~${u.hi}원${u.tgt?` · 타겟 ${u.tgt}원`:''}</p>`;
+ h+=`</div><p class="foot" style="margin:12px 0 0">실측 가격 범위 ${f1(u.lo)}~${f1(u.hi)}원${u.tgt?` · 타겟 ${u.tgt}원`:''}</p>`;
  document.getElementById('card').innerHTML=h}
 const svg=document.getElementById('chart');
-function draw(){const u=DATA.units.find(x=>key(x)===st.sel[st.tab]);if(!u)return;const v=val(u);
- const W=svg.clientWidth,H=svg.clientHeight,sm=W<520,L=sm?36:48,R=14,T=16,B=34;
- const x0=Math.floor(Math.min(u.lo,u.tgt||999)-4),x1=Math.ceil(Math.max(u.hi,u.tgt||0)+6);
- const res=u.models.map((m,i)=>calc(u,i,v));
- const xs=res.filter(r=>r).map(r=>r.P);const a0=Math.min(x0,...xs.map(p=>Math.floor(p-2))),a1=Math.max(x1,...xs.map(p=>Math.ceil(p+2)));
- const lo=Math.max(a0,100),hi=Math.min(a1,175);
- const curves=u.models.map(m=>{if(!ok(m))return null;const pts=[];for(let P=lo;P<=hi;P+=0.5)pts.push([P,qAt(m,P)*D*cmM(m,P)/1e6]);return pts});
- let ymax=0,ymin=0;curves.forEach(c=>c&&c.forEach(p=>{ymax=Math.max(ymax,p[1]);ymin=Math.min(ymin,p[1])}));ymax*=1.1;
+function draw(){const u=cur();if(!u)return;const v=val(u),met=st.met;
+ const W=svg.clientWidth,H=svg.clientHeight,sm=W<520,L=sm?40:56,R=14,T=18,B=34;
+ const res=u.models.map((m,i)=>calc(u,i,v)),xs=res.filter(r=>r).map(r=>r.P);
+ const lo=Math.max(100,Math.floor(Math.min(u.lo,u.tgt||999,...xs)-4)),hi=Math.min(175,Math.ceil(Math.max(u.hi,u.tgt||0,...xs)+6));
+ const fy=(m,P)=>{const q=qAt(m,P);return met==='Q'?q*mult():met==='S'?q*D*m.fp/1e6:q*D*cmM(m,P)/1e6};
+ const ry=(r,m)=>met==='Q'?r.q*mult():met==='S'?r.S:r.C;
+ const curves=u.models.map(m=>{if(!ok(m))return null;const pts=[];for(let P=lo;P<=hi;P+=0.5)pts.push([P,fy(m,P)]);return pts});
+ let ymax=0,ymin=0;curves.forEach(c=>c&&c.forEach(p=>{ymax=Math.max(ymax,p[1]);ymin=Math.min(ymin,p[1])}));ymax=ymax*1.08||1;
  const X=p=>L+(p-lo)/(hi-lo)*(W-L-R),Y=c=>T+(ymax-c)/(ymax-ymin||1)*(H-T-B);
  let s=`<rect x="${X(Math.max(u.lo,lo))}" y="${T}" width="${Math.max(0,X(Math.min(u.hi,hi))-X(Math.max(u.lo,lo)))}" height="${H-T-B}" fill="var(--line)" opacity=".55"/>`;
- const step=(ymax-ymin)>80?20:(ymax-ymin)>30?10:5;
- for(let c=Math.ceil(ymin/step)*step;c<=ymax;c+=step)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(c)}" y2="${Y(c)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(c)+4}" text-anchor="end" font-size="11" fill="var(--mut)">${c}</text>`;
+ const span=ymax-ymin,mag=10**Math.floor(Math.log10(span/4||1)),step=[1,2,5,10].map(k=>k*mag).find(k=>span/k<=6)||10*mag;
+ const fmt=c=>met==='Q'?(c>=1e4?(c/1e4).toLocaleString('ko-KR')+'만':f0(c)):String(+c.toFixed(1));
+ for(let c=Math.ceil(ymin/step)*step;c<=ymax;c+=step)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(c)}" y2="${Y(c)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(c)+4}" text-anchor="end" font-size="11" fill="var(--mut)">${fmt(c)}</text>`;
  const xstep=sm?10:5;for(let p=Math.ceil(lo/xstep)*xstep;p<=hi;p+=xstep)s+=`<text x="${X(p)}" y="${H-B+18}" text-anchor="middle" font-size="11" fill="var(--mut)">${p}</text>`;
- s+=`<text x="${W-R}" y="${H-4}" text-anchor="end" font-size="11" fill="var(--mut)">소비자가 (원)</text><text x="${L}" y="${T-4}" font-size="11" fill="var(--mut)">공헌이익 (백만원/月)</text>`;
+ const yl=met==='Q'?(st.unit==='m'?'월판매량 (개)':'일판매량 (개)'):met==='S'?'매출 (백만원/月)':'공헌이익 (백만원/月)';
+ s+=`<text x="${W-R}" y="${H-4}" text-anchor="end" font-size="11" fill="var(--mut)">소비자가 (원)</text><text x="${L}" y="${T-6}" font-size="11" fill="var(--mut)">${yl}</text>`;
  if(u.tgt&&u.tgt>=lo&&u.tgt<=hi)s+=`<line x1="${X(u.tgt)}" x2="${X(u.tgt)}" y1="${T}" y2="${H-B}" stroke="var(--acc)" stroke-dasharray="4 4"/><text x="${X(u.tgt)-4}" y="${T+12}" text-anchor="end" font-size="11" fill="var(--acc)">타겟 ${u.tgt}</text>`;
- curves.forEach((c,i)=>{if(!c)return;s+=`<polyline fill="none" stroke="${MC[i]}" stroke-width="2.2" points="${c.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' ')}"/>`;
-  const b=bestP(u,i);if(b&&b.P>=lo&&b.P<=hi)s+=`<path d="M${X(b.P)} ${Y(b.C)-6}l6 6-6 6-6-6z" fill="var(--bg)" stroke="${MC[i]}" stroke-width="2"/>`;
-  const r=res[i];if(r&&r.P>=lo&&r.P<=hi)s+=`<circle cx="${X(r.P)}" cy="${Y(r.C)}" r="6" fill="${MC[i]}" stroke="var(--bg)" stroke-width="2"/>`});
+ curves.forEach((c,i)=>{if(!c)return;const m=u.models[i];
+  s+=`<polyline fill="none" stroke="${MC[i]}" stroke-width="2.2" points="${c.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' ')}"/>`;
+  const b=bestP(u,i);if(b&&b.P>=lo&&b.P<=hi){const by=Y(fy(m,b.P));s+=`<path d="M${X(b.P)} ${by-6}l6 6-6 6-6-6z" fill="var(--bg)" stroke="${MC[i]}" stroke-width="2"/>`}
+  const r=res[i];if(r&&r.P>=lo&&r.P<=hi)s+=`<circle cx="${X(r.P)}" cy="${Y(ry(r,m))}" r="6" fill="${MC[i]}" stroke="var(--bg)" stroke-width="2"/>`});
  svg.innerHTML=s}
 const ro=new ResizeObserver(draw);ro.observe(svg);
-function all(){table();card();draw();
- for(const [id,k] of [['tab','tab'],['mode','mode']])document.querySelectorAll('#'+id+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st[k]));
- document.getElementById('unit').value=st.unit;document.getElementById('unit').disabled=st.mode==='p'&&false;save()}
-for(const [id,k] of [['tab','tab'],['mode','mode']])document.getElementById(id).addEventListener('click',e=>{const b=e.target.closest('button');if(b){st[k]=b.dataset.v;all()}});
+function sync(){for(const [id,k] of [['tab','tab'],['mode','mode'],['met','met']])document.querySelectorAll('#'+id+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st[k]));
+ document.getElementById('unit').value=st.unit}
+function all(){table();card();draw();pinfo();sync();save()}
+for(const [id,k] of [['tab','tab'],['mode','mode'],['met','met']])document.getElementById(id).addEventListener('click',e=>{const b=e.target.closest('button');if(b){st[k]=b.dataset.v;all()}});
+document.getElementById('per').addEventListener('change',e=>{const s=e.target.closest('select');if(!s)return;st.per[+s.dataset.i][+s.dataset.j]=+s.value;refit();all()});
 document.getElementById('unit').addEventListener('change',e=>{
- for(const u of DATA.units){const k=key(u)+'|q';if(st.inp[k]!=null&&st.inp[k]!==''){st.inp[k]=Math.round(+st.inp[k]*(e.target.value==='m'?D:1/D))}}
+ for(const k in st.inp)if(k.endsWith('|q')&&st.inp[k]!=='')st.inp[k]=Math.round(+st.inp[k]*(e.target.value==='m'?D:1/D));
  st.unit=e.target.value;all()});
 document.getElementById('reset').addEventListener('click',()=>{st.inp={};all()});
 const tbl=document.getElementById('tbl');
-tbl.addEventListener('input',e=>{const i=e.target.closest('input.v');if(!i)return;const raw=i.value.replace(/,/g,'');
- st.inp[i.dataset.k+'|'+st.mode]=raw;st.sel[st.tab]=i.dataset.k;
- const pos=i.selectionStart,k=i.dataset.k;table();card();draw();save();
+tbl.addEventListener('input',e=>{const i=e.target.closest('input.v');if(!i)return;const k=i.dataset.k,pos=i.selectionStart;
+ st.inp[k+'|'+st.mode]=i.value.replace(/,/g,'');st.sel[st.tab]=k;table();card();draw();pinfo();save();
  const n=tbl.querySelector(`input.v[data-k="${CSS.escape(k)}"]`);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}});
 tbl.addEventListener('click',e=>{const tr=e.target.closest('tr[data-k]');if(!tr||e.target.matches('input'))return;st.sel[st.tab]=tr.dataset.k;all()});
-all();
+if(st.per.some(p=>p.some(m=>m>MMAX)))st.per=[[1,5],[6,MMAX],[1,MMAX]];
+refit();per();all();
 }
 </script>
 <script>
 {
-const K='cmix-model';const ldr=document.getElementById('loader'),app=document.getElementById('app'),err=document.getElementById('merr');
-function valid(d){return d&&Array.isArray(d.units)&&d.PR&&d.D&&d.m39}
+const K='cmix-model2';const ldr=document.getElementById('loader'),app=document.getElementById('app'),err=document.getElementById('merr');
+function valid(d){return d&&d.v===2&&d.raw&&d.PR&&d.D&&d.m39&&d.G}
 function use(txt){let d;try{d=JSON.parse(txt)}catch(e){err.textContent='json 형식이 아니에요';return}
- if(!valid(d)){err.textContent='모델 파일 형식이 아니에요';return}
+ if(!valid(d)){err.textContent='새 모델 파일(v2)이 필요해요. 최신 파일을 받아주세요.';return}
  try{localStorage.setItem(K,txt)}catch(e){}
  ldr.hidden=true;app.hidden=false;start(d)}
 document.getElementById('mf').addEventListener('change',e=>{const f=e.target.files[0];if(f)f.text().then(use)});
 document.getElementById('mload').addEventListener('click',()=>use(document.getElementById('mt').value.trim()));
 document.getElementById('mclear').addEventListener('click',()=>{try{localStorage.removeItem(K)}catch(e){}location.reload()});
-let saved=null;try{saved=localStorage.getItem(K)}catch(e){}
-let d=null;try{d=saved&&JSON.parse(saved)}catch(e){}
+let d=null;try{d=JSON.parse(localStorage.getItem(K)||'null')}catch(e){}
+try{localStorage.removeItem('cmix-model')}catch(e){}
 if(valid(d)){app.hidden=false;start(d)}else ldr.hidden=false;
 }
 </script></body></html>
