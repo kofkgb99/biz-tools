@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>데이터 주고받기</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --ink:#1b1f24; --muted:#5f6b7a; --line:#dde2e8;
+  --accent:#2f6fde; --accent-ink:#ffffff; --soft:#eef3fc;
+  --bad:#c62828; --bad-bg:#fdecec; --good:#1e7d3a; --good-bg:#e7f6ec; --neutral-bg:#eef0f3;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#121417; --card:#1b1e23; --ink:#e7eaee; --muted:#9aa5b1; --line:#2d323a;
+    --accent:#6b9cff; --accent-ink:#0d1117; --soft:#1f2a3d;
+    --bad:#ff7b7b; --bad-bg:#3a1f22; --good:#6fd38c; --good-bg:#1b3324; --neutral-bg:#252a31;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.tabs button{padding:8px 16px;font-weight:600}
+.tabs button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+textarea,input[type=text],input[type=password]{width:100%;font:13px/1.4 Consolas,"Malgun Gothic",monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{min-height:160px;resize:vertical}
+textarea.memo{min-height:60px;font-family:inherit}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--neutral-bg);border:1px solid var(--line);border-radius:7px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button.danger{color:var(--bad)}
+label.f{display:block;font-weight:600;margin:10px 0 4px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.msg{padding:8px 12px;border-radius:8px;margin-top:10px;display:none}
+.msg.ok{display:block;background:var(--good-bg);color:var(--good)}
+.msg.err{display:block;background:var(--bad-bg);color:var(--bad)}
+.list{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.item{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item .nm{flex:1;min-width:0;word-break:break-all}
+.item .nm small{color:var(--muted);display:block}
+.item.sel{background:var(--soft)}
+.badge{font-size:11px;padding:1px 7px;border-radius:10px;background:var(--neutral-bg);color:var(--muted);white-space:nowrap}
+.badge.new{background:var(--accent);color:var(--accent-ink)}
+.tblwrap{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}
+table{border-collapse:collapse;font-size:12px;white-space:nowrap}
+th,td{border:1px solid var(--line);padding:3px 8px}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+thead th{background:var(--neutral-bg);position:sticky;top:0}
+pre.txt{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:460px;overflow:auto;font:12px/1.5 Consolas,"Malgun Gothic",monospace;margin:10px 0 0}
+.hide{display:none}
+.steps li{margin-bottom:4px}
+code{background:var(--neutral-bg);padding:1px 5px;border-radius:4px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📮 데이터 주고받기</h1>
+  <p class="sub">여기에 붙여넣은 데이터는 비공개 저장소(Claude-biz)에만 저장돼요. 보내고 나서 디스코드로 "보냈어 + 할 일"만 알려주세요.</p>
+
+  <div class="tabs">
+    <button data-tab="send" class="on">① 보내기</button>
+    <button data-tab="recv">② 받은 결과</button>
+    <button data-tab="sent">③ 보낸 기록</button>
+    <button data-tab="set">⚙ 설정</button>
+  </div>
+
+  <!-- 보내기 -->
+  <section id="tab-send">
+    <div class="card">
+      <h2>표·텍스트 붙여넣기</h2>
+      <label class="f">제목 <span class="muted small">(파일 이름이 돼요)</span></label>
+      <input type="text" id="sTitle" placeholder="예: 쿠팡 12월 매출">
+      <label class="f">요청사항·메모 <span class="muted small">(선택)</span></label>
+      <textarea class="memo" id="sMemo" placeholder="예: T수별로 ASP 정리해줘"></textarea>
+      <label class="f">데이터 <span class="muted small">(엑셀에서 복사 → 여기 Ctrl+V)</span></label>
+      <textarea id="sData" placeholder="엑셀 범위를 복사해서 붙여넣으세요. 일반 텍스트도 돼요."></textarea>
+      <div class="row" style="margin-top:8px">
+        <span id="sInfo" class="muted small"></span>
+      </div>
+      <div id="sPrev"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="sBtn">보내기</button>
+        <button id="sClear">비우기</button>
+      </div>
+      <div class="msg" id="sMsg"></div>
+    </div>
+    <div class="card">
+      <h2>파일 보내기 <span class="muted small" style="font-weight:400">(회사 PC에서는 막혀 있을 수 있어요)</span></h2>
+      <input type="file" id="fIn" multiple>
+      <div class="row" style="margin-top:10px"><button class="primary" id="fBtn">파일 보내기</button></div>
+      <div class="msg" id="fMsg"></div>
+    </div>
+  </section>
+
+  <!-- 받은 결과 -->
+  <section id="tab-recv" class="hide">
+    <div class="card">
+      <h2>결과 폴더 <button id="rRefresh" class="small" style="margin-left:auto">새로고침</button></h2>
+      <div class="row" style="margin-bottom:8px">
+        <input type="text" id="rFilter" placeholder="파일 이름 검색" style="max-width:320px">
+        <span class="muted small" id="rInfo"></span>
+      </div>
+      <div class="list" id="rList"><div class="item muted">설정에서 토큰을 먼저 넣어주세요.</div></div>
+    </div>
+    <div class="card hide" id="vCard">
+      <h2 id="vTitle"></h2>
+      <div class="row" id="vBtns"></div>
+      <div id="vBody"></div>
+    </div>
+  </section>
+
+  <!-- 보낸 기록 -->
+  <section id="tab-sent" class="hide">
+    <div class="card">
+      <h2>보낸데이터 폴더 <button id="tRefresh" class="small" style="margin-left:auto">새로고침</button></h2>
+      <div class="list" id="tList"></div>
+      <div class="msg" id="tMsg"></div>
+    </div>
+  </section>
+
+  <!-- 설정 -->
+  <section id="tab-set" class="hide">
+    <div class="card">
+      <h2>GitHub 토큰</h2>
+      <p class="muted small" style="margin-top:0">토큰은 이 브라우저(localStorage)에만 저장되고, GitHub 외 어디에도 보내지 않아요. 공용 PC에서는 쓰고 나서 "지우기"를 눌러주세요.</p>
+      <input type="password" id="tok" placeholder="github_pat_...">
+      <div class="row" style="margin-top:8px">
+        <button class="primary" id="tokSave">저장 + 연결 확인</button>
+        <button id="tokDel" class="danger">지우기</button>
+      </div>
+      <div class="msg" id="tokMsg"></div>
+      <h2 style="margin-top:18px">토큰 만드는 법 (처음 한 번만)</h2>
+      <ol class="steps small">
+        <li>GitHub 로그인 → 오른쪽 위 프로필 → <b>Settings</b> → 맨 아래 <b>Developer settings</b></li>
+        <li><b>Personal access tokens → Fine-grained tokens → Generate new token</b></li>
+        <li>이름 아무거나, Expiration은 원하는 기간(예: 1년)</li>
+        <li>Repository access: <b>Only select repositories → Claude-biz</b></li>
+        <li>Permissions → Repository permissions → <b>Contents: Read and write</b></li>
+        <li>Generate → 나온 <code>github_pat_...</code>를 위 칸에 붙여넣기</li>
+      </ol>
+    </div>
+  </section>
+</div>
+
+<script>
+const OWNER='kofkgb99', REPO='Claude-biz', IN_DIR='보낸데이터', OUT_DIR='결과';
+const LS_TOK='xchg_token', LS_SEEN='xchg_seen';
+const $=id=>document.getElementById(id);
+const tok=()=>localStorage.getItem(LS_TOK)||'';
+const encPath=p=>p.split('/').map(encodeURIComponent).join('/');
+
+function msg(el,text,ok){el.className='msg '+(ok?'ok':'err');el.textContent=text;}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function fmtSize(n){return n<1024?n+'B':n<1048576?(n/1024).toFixed(1)+'KB':(n/1048576).toFixed(1)+'MB';}
+function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;}
+function safeName(s){return (s||'').trim().replace(/[\\/:*?"<>|#%\n\r\t]+/g,'_').slice(0,60);}
+
+async function gh(path,opt={}){
+  if(!tok()) throw new Error('설정에서 토큰을 먼저 넣어주세요.');
+  const r=await fetch('https://api.github.com'+path,{...opt,headers:{
+    'Authorization':'Bearer '+tok(),'Accept':opt.accept||'application/vnd.github+json',
+    'X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
+  if(!r.ok){
+    let t='';try{t=(await r.json()).message}catch(e){}
+    if(r.status===401) throw new Error('토큰이 틀렸거나 만료됐어요. (401)');
+    if(r.status===403) throw new Error('권한이 없어요. 토큰의 Contents 권한이 Read and write인지 확인해주세요. (403 '+t+')');
+    if(r.status===404) { const e=new Error('없음 (404) '+t); e.status=404; throw e; }
+    throw new Error(r.status+' '+t);
+  }
+  return r;
+}
+const contentsUrl=p=>`/repos/${OWNER}/${REPO}/contents/${encPath(p)}`;
+
+function b64FromBytes(bytes){
+  let s='';const CH=0x8000;
+  for(let i=0;i<bytes.length;i+=CH) s+=String.fromCharCode.apply(null,bytes.subarray(i,i+CH));
+  return btoa(s);
+}
+async function putFile(path,bytes,message){
+  return gh(contentsUrl(path),{method:'PUT',body:JSON.stringify({message,content:b64FromBytes(bytes)})});
+}
+
+/* ---------- 탭 ---------- */
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  ['send','recv','sent','set'].forEach(t=>$('tab-'+t).classList.toggle('hide',t!==b.dataset.tab));
+  if(b.dataset.tab==='recv'&&!recvLoaded) loadRecv();
+  if(b.dataset.tab==='sent') loadSent();
+});
+
+/* ---------- 표 파싱/표시 ---------- */
+function parseTable(text){
+  const t=text.replace(/\r\n?/g,'\n').replace(/\n+$/,'');
+  if(!t) return [];
+  const sep=t.includes('\t')?'\t':(/\.csv$/i.test(curName||'')?',':'\t');
+  return t.split('\n').map(l=>l.split(sep));
+}
+const isNum=s=>/^[\s(+-]*[\d,]*\.?\d+%?\)?\s*$/.test(s)&&/\d/.test(s);
+function tableHtml(rows,max=500){
+  if(!rows.length) return '';
+  const cols=Math.max(...rows.slice(0,max).map(r=>r.length));
+  let h='<div class="tblwrap"><table><thead><tr><th></th>';
+  for(let c=0;c<cols;c++) h+=`<th>${esc(rows[0][c]??'')}</th>`;
+  h+='</tr></thead><tbody>';
+  rows.slice(1,max).forEach((r,i)=>{
+    h+=`<tr><th>${i+1}</th>`;
+    for(let c=0;c<cols;c++){const v=r[c]??'';h+=`<td${isNum(v)?' class="n"':''}>${esc(v)}</td>`;}
+    h+='</tr>';
+  });
+  h+='</tbody></table></div>';
+  if(rows.length>max) h+=`<div class="muted small">… 앞 ${max}줄만 미리보기 (전체 ${rows.length}줄)</div>`;
+  return h;
+}
+
+/* ---------- 보내기 ---------- */
+let curName='';
+$('sData').addEventListener('input',()=>{
+  const v=$('sData').value;
+  if(!v.trim()){$('sInfo').textContent='';$('sPrev').innerHTML='';return;}
+  const rows=parseTable(v);
+  const isTab=v.includes('\t');
+  $('sInfo').textContent=isTab?`표 ${rows.length}줄 × ${Math.max(...rows.map(r=>r.length))}칸 · ${fmtSize(new Blob([v]).size)}`:`텍스트 ${rows.length}줄 · ${fmtSize(new Blob([v]).size)}`;
+  $('sPrev').innerHTML=isTab?tableHtml(rows,100):'';
+});
+$('sClear').onclick=()=>{['sTitle','sMemo','sData'].forEach(i=>$(i).value='');$('sData').dispatchEvent(new Event('input'));};
+$('sBtn').onclick=async()=>{
+  const data=$('sData').value, memo=$('sMemo').value.trim(), title=safeName($('sTitle').value)||'데이터';
+  if(!data.trim()&&!memo) return msg($('sMsg'),'데이터나 메모를 넣어주세요.');
+  const base=`${IN_DIR}/${stamp()}_${title}`;
+  $('sBtn').disabled=true; msg($('sMsg'),'보내는 중…',true);
+  try{
+    const enc=new TextEncoder();
+    if(data.trim()){
+      const ext=data.includes('\t')?'.tsv':'.txt';
+      await putFile(base+ext,enc.encode(data.replace(/\r\n?/g,'\n')),'보냄: '+title);
+    }
+    if(memo) await putFile(base+'_메모.txt',enc.encode(memo+'\n'),'메모: '+title);
+    msg($('sMsg'),`✅ 보냈어요 → ${base.split('/')[1]}  (디스코드로 "보냈어"라고 알려주세요)`,true);
+    $('sData').value='';$('sMemo').value='';$('sData').dispatchEvent(new Event('input'));
+  }catch(e){msg($('sMsg'),'❌ '+e.message);}
+  $('sBtn').disabled=false;
+};
+$('fBtn').onclick=async()=>{
+  const fs=[...$('fIn').files];
+  if(!fs.length) return msg($('fMsg'),'파일을 골라주세요.');
+  $('fBtn').disabled=true;
+  try{
+    for(const f of fs){
+      if(f.size>50*1048576) throw new Error(f.name+': 50MB 넘는 파일은 못 보내요.');
+      msg($('fMsg'),`보내는 중… ${f.name}`,true);
+      const bytes=new Uint8Array(await f.arrayBuffer());
+      await putFile(`${IN_DIR}/${stamp()}_${safeName(f.name)}`,bytes,'파일: '+f.name);
+    }
+    msg($('fMsg'),`✅ ${fs.length}개 보냈어요.`,true); $('fIn').value='';
+  }catch(e){msg($('fMsg'),'❌ '+e.message);}
+  $('fBtn').disabled=false;
+};
+
+/* ---------- 목록 공통 ---------- */
+async function listDir(dir){
+  try{ return (await (await gh(contentsUrl(dir))).json()).filter(x=>x.type==='file'); }
+  catch(e){ if(e.status===404) return []; throw e; }
+}
+async function lastDates(dir){
+  // 최근 커밋에서 파일별 마지막 수정 시각을 얻어요 (최근 30개 커밋)
+  const map={};
+  try{
+    const cs=await (await gh(`/repos/${OWNER}/${REPO}/commits?path=${encodeURIComponent(dir)}&per_page=30`)).json();
+    await Promise.all(cs.slice(0,30).map(async c=>{
+      const d=await (await gh(`/repos/${OWNER}/${REPO}/commits/${c.sha}`)).json();
+      (d.files||[]).forEach(f=>{const t=c.commit.committer.date; if(!map[f.filename]||map[f.filename]<t) map[f.filename]=t;});
+    }));
+  }catch(e){}
+  return map;
+}
+function fmtDate(iso){if(!iso) return '';const d=new Date(iso),p=n=>String(n).padStart(2,'0');return `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;}
+
+/* ---------- 받은 결과 ---------- */
+let recvLoaded=false, recvFiles=[], recvDates={};
+async function loadRecv(){
+  $('rList').innerHTML='<div class="item muted">불러오는 중…</div>';
+  try{
+    [recvFiles,recvDates]=await Promise.all([listDir(OUT_DIR),lastDates(OUT_DIR)]);
+    recvFiles.sort((a,b)=>(recvDates[b.path]||'').localeCompare(recvDates[a.path]||'')||a.name.localeCompare(b.name,'ko'));
+    recvLoaded=true; drawRecv();
+  }catch(e){$('rList').innerHTML=`<div class="item" style="color:var(--bad)">❌ ${esc(e.message)}</div>`;}
+}
+function drawRecv(){
+  const q=$('rFilter').value.trim().toLowerCase();
+  const seen=JSON.parse(localStorage.getItem(LS_SEEN)||'{}');
+  const fs=recvFiles.filter(f=>!q||f.name.toLowerCase().includes(q));
+  $('rInfo').textContent=`${fs.length}개`;
+  if(!fs.length){$('rList').innerHTML='<div class="item muted">파일이 없어요.</div>';return;}
+  $('rList').innerHTML=fs.map((f,i)=>{
+    const isNew=seen[f.path]!==f.sha;
+    return `<div class="item" data-i="${recvFiles.indexOf(f)}"><div class="nm">${esc(f.name)}<small>${fmtDate(recvDates[f.path])} · ${fmtSize(f.size)}</small></div>${isNew?'<span class="badge new">NEW</span>':''}<span class="badge">${esc((f.name.split('.').pop()||'').toUpperCase())}</span><button data-act="view">열기</button><button data-act="dl">다운로드</button></div>`;
+  }).join('');
+}
+$('rFilter').oninput=drawRecv;
+$('rRefresh').onclick=loadRecv;
+$('rList').onclick=e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  const f=recvFiles[+b.closest('.item').dataset.i];
+  const seen=JSON.parse(localStorage.getItem(LS_SEEN)||'{}'); seen[f.path]=f.sha; localStorage.setItem(LS_SEEN,JSON.stringify(seen));
+  document.querySelectorAll('#rList .item').forEach(x=>x.classList.toggle('sel',x===b.closest('.item')));
+  b.closest('.item').querySelector('.badge.new')?.remove();
+  if(b.dataset.act==='dl') download(f); else view(f);
+};
+async function rawBlob(f){
+  return (await gh(contentsUrl(f.path),{accept:'application/vnd.github.raw+json'})).blob();
+}
+async function download(f){
+  try{
+    const blob=await rawBlob(f), a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download=f.name; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  }catch(e){alert('다운로드 실패: '+e.message);}
+}
+let XLSX_P=null;
+function loadXLSX(){
+  if(window.XLSX) return Promise.resolve();
+  return XLSX_P||(XLSX_P=new Promise((ok,no)=>{const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>{XLSX_P=null;no(new Error('엑셀 미리보기 도구를 못 불러왔어요 (회사망에서 막혔을 수 있어요). 다운로드로 받아주세요.'))};document.head.appendChild(s);}));
+}
+async function copyText(t,btn){
+  try{await navigator.clipboard.writeText(t);}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();}
+  const o=btn.textContent;btn.textContent='✅ 복사됨 — 엑셀에 붙여넣기';setTimeout(()=>btn.textContent=o,2000);
+}
+async function view(f){
+  curName=f.name;
+  const ext=(f.name.split('.').pop()||'').toLowerCase();
+  $('vCard').classList.remove('hide'); $('vTitle').textContent=f.name;
+  $('vBtns').innerHTML=''; $('vBody').innerHTML='<p class="muted">불러오는 중…</p>';
+  $('vCard').scrollIntoView({behavior:'smooth'});
+  const dl=document.createElement('button');dl.textContent='다운로드';dl.onclick=()=>download(f);
+  try{
+    if(['tsv','csv','txt','md','json','log'].includes(ext)){
+      const text=await (await rawBlob(f)).text();
+      const rows=parseTable(text), isTbl=ext==='tsv'||ext==='csv'||text.includes('\t');
+      const cp=document.createElement('button');cp.className='primary';
+      cp.textContent=isTbl?'표 복사 (엑셀 붙여넣기용)':'전체 복사';
+      cp.onclick=()=>copyText(isTbl?rows.map(r=>r.join('\t')).join('\n'):text,cp);
+      $('vBtns').append(cp,dl);
+      $('vBody').innerHTML=isTbl?tableHtml(rows):`<pre class="txt">${esc(text)}</pre>`;
+    }else if(['xlsx','xlsm','xls'].includes(ext)){
+      $('vBtns').append(dl);
+      const [blob]=await Promise.all([rawBlob(f),loadXLSX()]);
+      const wb=XLSX.read(await blob.arrayBuffer(),{type:'array'});
+      const sel=document.createElement('select');
+      wb.SheetNames.forEach(n=>sel.add(new Option(n,n)));
+      const cp=document.createElement('button');cp.className='primary';cp.textContent='이 시트 복사 (엑셀 붙여넣기용)';
+      const show=()=>{
+        const rows=XLSX.utils.sheet_to_json(wb.Sheets[sel.value],{header:1,raw:false,defval:''});
+        $('vBody').innerHTML=tableHtml(rows.map(r=>r.map(String)));
+        cp.onclick=()=>copyText(rows.map(r=>r.join('\t')).join('\n'),cp);
+      };
+      sel.onchange=show; $('vBtns').prepend(sel,cp); show();
+    }else{
+      $('vBtns').append(dl);
+      $('vBody').innerHTML=`<p class="muted">${esc(ext.toUpperCase())} 파일은 미리보기가 없어요. 다운로드해서 열어주세요.</p>`;
+    }
+  }catch(e){$('vBody').innerHTML=`<p style="color:var(--bad)">❌ ${esc(e.message)}</p>`; if(!$('vBtns').contains(dl)) $('vBtns').append(dl);}
+}
+
+/* ---------- 보낸 기록 ---------- */
+async function loadSent(){
+  $('tList').innerHTML='<div class="item muted">불러오는 중…</div>';
+  try{
+    const fs=(await listDir(IN_DIR)).sort((a,b)=>b.name.localeCompare(a.name));
+    if(!fs.length){$('tList').innerHTML='<div class="item muted">보낸 데이터가 없어요.</div>';return;}
+    $('tList').innerHTML=fs.map(f=>`<div class="item" data-p="${esc(f.path)}" data-s="${f.sha}"><div class="nm">${esc(f.name)}<small>${fmtSize(f.size)}</small></div><button class="danger" data-act="del">삭제</button></div>`).join('');
+  }catch(e){$('tList').innerHTML=`<div class="item" style="color:var(--bad)">❌ ${esc(e.message)}</div>`;}
+}
+$('tRefresh').onclick=loadSent;
+$('tList').onclick=async e=>{
+  const b=e.target.closest('button[data-act=del]'); if(!b) return;
+  const it=b.closest('.item'), p=it.dataset.p;
+  if(!confirm(p.split('/').pop()+' 를 삭제할까요?')) return;
+  try{await gh(contentsUrl(p),{method:'DELETE',body:JSON.stringify({message:'삭제: '+p,sha:it.dataset.s})});it.remove();msg($('tMsg'),'삭제했어요.',true);}
+  catch(err){msg($('tMsg'),'❌ '+err.message);}
+};
+
+/* ---------- 설정 ---------- */
+$('tok').value=tok();
+$('tokSave').onclick=async()=>{
+  const v=$('tok').value.trim(); if(!v) return msg($('tokMsg'),'토큰을 넣어주세요.');
+  localStorage.setItem(LS_TOK,v);
+  try{
+    const r=await (await gh(`/repos/${OWNER}/${REPO}`)).json();
+    msg($('tokMsg'),`✅ 연결됐어요: ${r.full_name}${r.permissions&&!r.permissions.push?' (⚠ 쓰기 권한 없음 — Contents: Read and write로 다시 만들어주세요)':''}`,true);
+    recvLoaded=false;
+  }catch(e){msg($('tokMsg'),'❌ '+e.message);}
+};
+$('tokDel').onclick=()=>{localStorage.removeItem(LS_TOK);$('tok').value='';msg($('tokMsg'),'지웠어요.',true);};
+if(!tok()) document.querySelector('.tabs button[data-tab=set]').click();
+</script>
+</body>
+</html>
