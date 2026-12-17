@@ -53,7 +53,8 @@ label.f{display:block;font-weight:600;margin:10px 0 4px}
 .badge.new{background:var(--accent);color:var(--accent-ink)}
 .tblwrap{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}
 table{border-collapse:collapse;font-size:12px;white-space:nowrap}
-th,td{border:1px solid var(--line);padding:3px 8px}
+th,td{border:1px solid var(--line);padding:3px 8px;vertical-align:top}
+td.ml,th.ml{text-align:left;font-weight:400;white-space:pre-wrap;min-width:320px;max-width:560px}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 thead th{background:var(--neutral-bg);position:sticky;top:0}
 pre.txt{white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:460px;overflow:auto;font:12px/1.5 Consolas,"Malgun Gothic",monospace;margin:10px 0 0}
@@ -203,18 +204,33 @@ function parseTable(text){
   const t=text.replace(/\r\n?/g,'\n').replace(/\n+$/,'');
   if(!t) return [];
   const sep=t.includes('\t')?'\t':(/\.csv$/i.test(curName||'')?',':'\t');
-  return t.split('\n').map(l=>l.split(sep));
+  // 엑셀은 줄바꿈·따옴표가 든 셀을 "..."로 감싸서 복사해요 → 따옴표 안의 줄바꿈은 셀 안에 둬요
+  const rows=[];let row=[],f='',i=0,q=false;
+  while(i<t.length){
+    const c=t[i];
+    if(q){
+      if(c==='"'){ if(t[i+1]==='"'){f+='"';i+=2;continue;} q=false;i++;continue; }
+      f+=c;i++;continue;
+    }
+    if(c==='"'&&f===''){q=true;i++;continue;}
+    if(c===sep){row.push(f);f='';i++;continue;}
+    if(c==='\n'){row.push(f);rows.push(row);row=[];f='';i++;continue;}
+    f+=c;i++;
+  }
+  row.push(f);rows.push(row);
+  return rows;
 }
+const toTSV=rows=>rows.map(r=>r.map(v=>/[\t\n"]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v).join('\t')).join('\n');
 const isNum=s=>/^[\s(+-]*[\d,]*\.?\d+%?\)?\s*$/.test(s)&&/\d/.test(s);
 function tableHtml(rows,max=500){
   if(!rows.length) return '';
   const cols=Math.max(...rows.slice(0,max).map(r=>r.length));
   let h='<div class="tblwrap"><table><thead><tr><th></th>';
-  for(let c=0;c<cols;c++) h+=`<th>${esc(rows[0][c]??'')}</th>`;
+  for(let c=0;c<cols;c++){const v=rows[0][c]??'';h+=`<th${v.includes('\n')?' class="ml"':''}>${esc(v)}</th>`;}
   h+='</tr></thead><tbody>';
   rows.slice(1,max).forEach((r,i)=>{
     h+=`<tr><th>${i+1}</th>`;
-    for(let c=0;c<cols;c++){const v=r[c]??'';h+=`<td${isNum(v)?' class="n"':''}>${esc(v)}</td>`;}
+    for(let c=0;c<cols;c++){const v=r[c]??'';h+=`<td${isNum(v)?' class="n"':v.includes('\n')?' class="ml"':''}>${esc(v)}</td>`;}
     h+='</tr>';
   });
   h+='</tbody></table></div>';
@@ -349,7 +365,7 @@ async function view(f){
       const rows=parseTable(text), isTbl=ext==='tsv'||ext==='csv'||text.includes('\t');
       const cp=document.createElement('button');cp.className='primary';
       cp.textContent=isTbl?'표 복사 (엑셀 붙여넣기용)':'전체 복사';
-      cp.onclick=()=>copyText(isTbl?rows.map(r=>r.join('\t')).join('\n'):text,cp);
+      cp.onclick=()=>copyText(isTbl?toTSV(rows):text,cp);
       $('vBtns').append(cp,dl);
       $('vBody').innerHTML=isTbl?tableHtml(rows):`<pre class="txt">${esc(text)}</pre>`;
     }else if(['xlsx','xlsm','xls'].includes(ext)){
@@ -362,7 +378,7 @@ async function view(f){
       const show=()=>{
         const rows=XLSX.utils.sheet_to_json(wb.Sheets[sel.value],{header:1,raw:false,defval:''});
         $('vBody').innerHTML=tableHtml(rows.map(r=>r.map(String)));
-        cp.onclick=()=>copyText(rows.map(r=>r.join('\t')).join('\n'),cp);
+        cp.onclick=()=>copyText(toTSV(rows),cp);
       };
       sel.onchange=show; $('vBtns').prepend(sel,cp); show();
     }else{
